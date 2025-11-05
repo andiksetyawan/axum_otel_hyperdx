@@ -1,0 +1,45 @@
+services:
+  hyperdx:
+    image: docker.hyperdx.io/hyperdx/hyperdx-local:2-beta
+    container_name: hyperdx
+    ports:
+      - "8080:8080"
+      - "8123:8123"
+      - "4317:4317"
+    environment:
+      - HYPERDX_LOG_LEVEL=info
+    networks:
+      - otel-network
+    volumes:
+      - hyperdx-data:/var/lib/clickhouse
+    restart: unless-stopped
+
+  rust-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rust-api
+    ports:
+      - "3000:3000"
+    environment:
+      - OTLP_ENDPOINT=http://hyperdx:4317
+      - RUST_LOG=info
+    depends_on:
+      - hyperdx
+    networks:
+      - otel-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+networks:
+  otel-network:
+    driver: bridge
+
+volumes:
+  hyperdx-data:
+    driver: local
